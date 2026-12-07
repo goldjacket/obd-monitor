@@ -1,7 +1,10 @@
 name: Build APK
 on:
   push:
+    branches: [main]
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -335,3 +338,10 @@ jobs:
         with:
           name: obd-monitor-apk
           path: ObdMonitor/app/build/outputs/apk/debug/app-debug.apk
+      - name: Publish APK to apk branch
+        run: |
+          mkdir out && cp ObdMonitor/app/build/outputs/apk/debug/app-debug.apk out/obd-monitor.apk
+          cd out && git init -q && git checkout -q -b apk
+          git add obd-monitor.apk
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "APK build ${{ github.run_number }}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" apk

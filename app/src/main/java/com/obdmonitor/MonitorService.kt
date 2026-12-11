@@ -109,12 +109,12 @@ class MonitorService : Service() {
                     if (lostAnnounced) { alerts.clear("lost"); alerts.say("O B D adapter reconnected."); lostAnnounced = false }
                     if (!everConnected) alerts.say("Car monitoring is on.")
                     everConnected = true
-                    VehicleState.isConnected() = true
+                    VehicleState.connected = true
                     pollLoop(e)
                 }
                 e.close()
                 elm = null
-                VehicleState.isConnected() = false
+                VehicleState.connected = false
                 VehicleState.values.clear()
                 VehicleState.notifyChanged()
                 if (stopping) break

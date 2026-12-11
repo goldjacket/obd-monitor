@@ -36,6 +36,7 @@ class MainActivity : Activity() {
     private lateinit var statusTv: TextView
     private lateinit var toggleBtn: Button
     private lateinit var adapterTv: TextView
+    private lateinit var vehicleTv: TextView
     private lateinit var carTv: TextView
     private lateinit var alertsTv: TextView
     private lateinit var codesTv: TextView
@@ -48,6 +49,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Notifs.ensureChannels(this)
+        Prefs.loadVehicle(this)
         buildUi()
         askPermissions()
     }
@@ -129,6 +131,16 @@ class MainActivity : Activity() {
         root.addView(codeRow)
 
         heading(root, "Setup")
+        root.addView(text("Your vehicle", 17f, bold = true))
+        vehicleTv = text("").also { root.addView(it) }
+        root.addView(text("Trouble codes are explained for this vehicle, with advice on common problems for it.", 14f, color = Color.GRAY))
+        root.addView(button("Change vehicle") {
+            val ids = listOf(Vehicle.TUNDRA_2010_57, Vehicle.GENERIC)
+            AlertDialog.Builder(this).setTitle("Which vehicle?")
+                .setItems(ids.map { Vehicle.name(it) }.toTypedArray()) { _, i -> Prefs.setVehicle(this, ids[i]); refresh() }
+                .setNegativeButton("Cancel", null).show()
+        })
+        root.addView(android.view.View(this), LinearLayout.LayoutParams(1, dp(14)))
         root.addView(text("Step 1 — Your OBD adapter (required)", 17f, bold = true))
         root.addView(text("The small plug you put in the diagnostic port under your dashboard. " +
             "The app reads your car's data through it. Its Bluetooth name usually looks like " +
@@ -193,7 +205,8 @@ class MainActivity : Activity() {
         alertsTv.setTextColor(if (al.isEmpty()) Color.GRAY else accent)
 
         val st = VehicleState.stored; val pd = VehicleState.pending
-        val lines = st.map { "$it  ${Dtc.describe(it)}" } + pd.map { "$it  ${Dtc.describe(it)} (pending)" } +
+        fun withTip(c: String) = Dtc.tip(c)?.let { "\n    $it" } ?: ""
+        val lines = st.map { "$it  ${Dtc.describe(it)}${withTip(it)}" } + pd.map { "$it  ${Dtc.describe(it)} (pending)${withTip(it)}" } +
             VehicleState.permanent.map { "$it  ${Dtc.describe(it)} (permanent, clears by itself)" }
         val last = if (VehicleState.lastCheck > 0) "Last check: " + java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(VehicleState.lastCheck)) + "\n" else ""
         val mil = last + when (VehicleState.mil) { true -> "Check engine light: ON\n"; false -> "Check engine light: off\n"; null -> "" }
@@ -203,6 +216,7 @@ class MainActivity : Activity() {
             else -> "Checked every ${Prefs.codeCheckMin(this)} minutes while monitoring."
         } + if (VehicleState.message.isNotEmpty()) "\n${VehicleState.message}" else ""
 
+        vehicleTv.text = Vehicle.name()
         adapterTv.text = Prefs.adapterName(this)?.let {
             "Chosen: $it (" + (if (Prefs.adapterType(this) == "classic") "classic Bluetooth" else "Bluetooth LE") + ")"
         } ?: "Not chosen yet"

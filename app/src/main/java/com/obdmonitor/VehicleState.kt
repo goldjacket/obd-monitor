@@ -81,14 +81,17 @@ object Dtc {
         "P0740" to "Torque converter clutch circuit",
     )
 
-    fun describe(code: String): String = known[code] ?: when (code.firstOrNull()) {
+    fun describe(code: String): String = Vehicle.lookup(code)?.desc ?: known[code] ?: when (code.firstOrNull()) {
         'P' -> "Powertrain"; 'C' -> "Chassis"; 'B' -> "Body"; 'U' -> "Network"; else -> "Unknown"
     } + if (code.getOrNull(1) == '0') " code" else " manufacturer code"
+
+    /** Vehicle-specific advice for a code, if the current vehicle profile has any. */
+    fun tip(code: String): String? = Vehicle.lookup(code)?.tip
 
     /** "P0301" -> "P 0 3 0 1" so text-to-speech reads it clearly. */
     fun spoken(code: String) = code.toCharArray().joinToString(" ")
 
     /** Codes that mean "stop driving soon". */
-    fun isSerious(code: String) = code in setOf("P0217", "P0524", "P0300") ||
+    fun isSerious(code: String) = code in setOf("P0217", "P0524", "P0300", "P0335", "U0100") ||
         (code.startsWith("P030") && code != "P0300")
 }

@@ -173,7 +173,12 @@ class AlertEngine(private val ctx: Context) : TextToSpeech.OnInitListener {
             }
             return
         }
-        fun list(codes: List<String>) = codes.take(4).joinToString(". ") { "${Dtc.spoken(it)}, ${Dtc.describe(it)}" } +
+        // Advice is spoken for the first two codes only, to keep the report short
+        var tips = 0
+        fun list(codes: List<String>) = codes.take(4).joinToString(". ") {
+            val t = Dtc.tip(it)?.takeIf { tips < 2 }?.also { tips++ }?.let { tip -> ". $tip" } ?: ""
+            "${Dtc.spoken(it)}, ${Dtc.describe(it)}$t"
+        } +
             if (codes.size > 4) ". And ${codes.size - 4} more" else ""
         val sb = StringBuilder("Engine check. ")
         if (mil == true) sb.append("The check engine light is on. ")
@@ -209,8 +214,9 @@ class AlertEngine(private val ctx: Context) : TextToSpeech.OnInitListener {
         val level = if (Dtc.isSerious(c)) Level.CRITICAL else if (pending) Level.INFO else Level.WARN
         val p = if (pending) "pending " else ""
         val extra = if (Dtc.isSerious(c)) " Avoid hard driving and get it checked soon." else ""
+        val tip = Dtc.tip(c)?.let { " $it" } ?: ""
         return Alert("dtc_$c", level, "New ${p}code $c: ${Dtc.describe(c)}",
-            "New ${p}trouble code, ${Dtc.spoken(c)}. ${Dtc.describe(c)}.$extra")
+            "New ${p}trouble code, ${Dtc.spoken(c)}. ${Dtc.describe(c)}.$tip$extra")
     }
 
     private fun clearKeys(vararg keys: String) { keys.forEach { active.remove(it); firstSeen.remove(it) } }

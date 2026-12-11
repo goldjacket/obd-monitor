@@ -42,6 +42,7 @@ class MonitorService : Service() {
     override fun onCreate() {
         super.onCreate()
         Notifs.ensureChannels(this)
+        Prefs.loadVehicle(this)
         alerts = AlertEngine(this)
     }
 

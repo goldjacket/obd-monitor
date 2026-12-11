@@ -46,6 +46,12 @@ object Prefs {
     fun sayAllClear(c: Context) = sp(c).getBoolean("sayAllClear", false)
     fun setSayAllClear(c: Context, v: Boolean) = sp(c).edit().putBoolean("sayAllClear", v).apply()
 
-    fun num(c: Context, t: Threshold): Double = sp(c).getFloat(t.key, t.def.toFloat()).toDouble()
+    fun num(c: Context, t: Threshold): Double =
+        sp(c).getFloat(t.key, (Vehicle.defaultFor(t) ?: t.def).toFloat()).toDouble()
+
+    fun vehicle(c: Context): String = sp(c).getString("vehicle", Vehicle.TUNDRA_2010_57) ?: Vehicle.TUNDRA_2010_57
+    fun setVehicle(c: Context, id: String) { sp(c).edit().putString("vehicle", id).apply(); Vehicle.current = id }
+    /** Call once at startup so code descriptions use the right vehicle. */
+    fun loadVehicle(c: Context) { Vehicle.current = vehicle(c) }
     fun setNum(c: Context, t: Threshold, v: Double) = sp(c).edit().putFloat(t.key, v.toFloat()).apply()
 }

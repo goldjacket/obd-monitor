@@ -1,0 +1,44 @@
+package com.obdmonitor
+
+import android.content.Context
+
+/** Alert thresholds. Stored in metric units. */
+enum class Threshold(val key: String, val label: String, val def: Double, val unit: String) {
+    COOLANT_WARN("coolWarn", "Coolant warning", 105.0, "°C"),
+    COOLANT_CRIT("coolCrit", "Coolant overheating", 112.0, "°C"),
+    OIL_HIGH("oilHigh", "Oil temperature high", 130.0, "°C"),
+    VOLT_LOW_RUN("voltLow", "Low voltage, engine running", 12.8, "V"),
+    VOLT_HIGH("voltHigh", "High voltage (overcharging)", 15.2, "V"),
+    FUEL_LOW("fuelLow", "Low fuel", 10.0, "%"),
+    RPM_MAX("rpmMax", "High RPM", 6500.0, "rpm"),
+    TRIM_MAX("trimMax", "Fuel trim limit (±)", 20.0, "%"),
+}
+
+object Prefs {
+    private fun sp(c: Context) = c.getSharedPreferences("obd", Context.MODE_PRIVATE)
+
+    fun adapter(c: Context): String? = sp(c).getString("adapter", null)
+    fun adapterName(c: Context): String? = sp(c).getString("adapterName", null)
+    /** "ble" (Bluetooth LE) or "classic" (paired, serial-port ELM327). */
+    fun adapterType(c: Context): String = sp(c).getString("adapterType", "ble") ?: "ble"
+    fun setAdapter(c: Context, addr: String, name: String, type: String) =
+        sp(c).edit().putString("adapter", addr).putString("adapterName", name).putString("adapterType", type).apply()
+
+    /** Car head unit Bluetooth address. Null means: any device that reports itself as a car. */
+    fun car(c: Context): String? = sp(c).getString("car", null)
+    fun carName(c: Context): String? = sp(c).getString("carName", null)
+    fun setCar(c: Context, addr: String?, name: String?) =
+        sp(c).edit().putString("car", addr).putString("carName", name).apply()
+
+    fun autoStart(c: Context) = sp(c).getBoolean("autoStart", true)
+    fun setAutoStart(c: Context, v: Boolean) = sp(c).edit().putBoolean("autoStart", v).apply()
+
+    fun imperial(c: Context) = sp(c).getBoolean("imperial", false)
+    fun setImperial(c: Context, v: Boolean) = sp(c).edit().putBoolean("imperial", v).apply()
+
+    fun startedByCar(c: Context) = sp(c).getBoolean("startedByCar", false)
+    fun setStartedByCar(c: Context, v: Boolean) = sp(c).edit().putBoolean("startedByCar", v).apply()
+
+    fun num(c: Context, t: Threshold): Double = sp(c).getFloat(t.key, t.def.toFloat()).toDouble()
+    fun setNum(c: Context, t: Threshold, v: Double) = sp(c).edit().putFloat(t.key, v.toFloat()).apply()
+}

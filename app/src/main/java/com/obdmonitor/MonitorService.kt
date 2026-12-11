@@ -197,7 +197,7 @@ class MonitorService : Service() {
             }
             if (cycle % 5 == 0) readMil(e)
             val now = System.currentTimeMillis()
-            if (now - lastCodes > 60_000 || VehicleState.readRequested) {
+            if (now - lastCodes > Prefs.codeCheckMin(this) * 60_000L || VehicleState.readRequested) {
                 VehicleState.readRequested = false
                 readCodes(e)
                 lastCodes = now
@@ -233,8 +233,12 @@ class MonitorService : Service() {
     private fun readCodes(e: ElmLink) {
         val stored = Elm.parseDtcs(e.send("03", 6000), "43", isCan)
         val pending = Elm.parseDtcs(e.send("07", 6000), "47", isCan).filter { it !in stored }
+        val permanent = Elm.parseDtcs(e.send("0A", 6000), "4A", isCan).filter { it !in stored && it !in pending }
+        readMil(e)
         VehicleState.stored = stored
         VehicleState.pending = pending
-        alerts.onCodes(VehicleState.mil, stored, pending)
+        VehicleState.permanent = permanent
+        VehicleState.lastCheck = System.currentTimeMillis()
+        alerts.onCodes(VehicleState.mil, stored, pending, permanent)
     }
 }

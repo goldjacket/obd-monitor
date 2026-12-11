@@ -104,7 +104,22 @@ class MainActivity : Activity() {
         }
 
         heading(root, "Trouble codes")
-        codesTv = text("Checked every minute while monitoring.").also { root.addView(it) }
+        codesTv = text("").also { root.addView(it) }
+        val everyRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        everyRow.addView(text("Full engine check every (minutes)"), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        everyRow.addView(EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setText(Prefs.codeCheckMin(this@MainActivity).toString())
+            minWidth = dp(90); gravity = Gravity.END
+            doAfterTextChanged { e -> e?.toString()?.toIntOrNull()?.let { Prefs.setCodeCheckMin(this@MainActivity, it) } }
+        })
+        root.addView(everyRow)
+        root.addView(Switch(this).apply {
+            text = "Also say \"everything looks okay\" after every check (otherwise only at the start of a drive and when there's a problem)"
+            isChecked = Prefs.sayAllClear(this@MainActivity)
+            setOnCheckedChangeListener { _, on -> Prefs.setSayAllClear(this@MainActivity, on) }
+            setPadding(0, dp(6), 0, dp(6))
+        })
         val codeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         codeRow.addView(button("Read now") {
             if (!VehicleState.connected) toast("Start monitoring with the car on first")
@@ -178,12 +193,14 @@ class MainActivity : Activity() {
         alertsTv.setTextColor(if (al.isEmpty()) Color.GRAY else accent)
 
         val st = VehicleState.stored; val pd = VehicleState.pending
-        val lines = st.map { "$it  ${Dtc.describe(it)}" } + pd.map { "$it  ${Dtc.describe(it)} (pending)" }
-        val mil = when (VehicleState.mil) { true -> "Check engine light: ON\n"; false -> "Check engine light: off\n"; null -> "" }
+        val lines = st.map { "$it  ${Dtc.describe(it)}" } + pd.map { "$it  ${Dtc.describe(it)} (pending)" } +
+            VehicleState.permanent.map { "$it  ${Dtc.describe(it)} (permanent, clears by itself)" }
+        val last = if (VehicleState.lastCheck > 0) "Last check: " + java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(VehicleState.lastCheck)) + "\n" else ""
+        val mil = last + when (VehicleState.mil) { true -> "Check engine light: ON\n"; false -> "Check engine light: off\n"; null -> "" }
         codesTv.text = when {
             lines.isNotEmpty() -> mil + lines.joinToString("\n")
             VehicleState.connected -> mil + "No codes stored."
-            else -> "Checked every minute while monitoring."
+            else -> "Checked every ${Prefs.codeCheckMin(this)} minutes while monitoring."
         } + if (VehicleState.message.isNotEmpty()) "\n${VehicleState.message}" else ""
 
         adapterTv.text = Prefs.adapterName(this)?.let {

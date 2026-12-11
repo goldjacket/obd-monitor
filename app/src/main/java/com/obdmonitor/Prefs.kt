@@ -39,6 +39,13 @@ object Prefs {
     fun startedByCar(c: Context) = sp(c).getBoolean("startedByCar", false)
     fun setStartedByCar(c: Context, v: Boolean) = sp(c).edit().putBoolean("startedByCar", v).apply()
 
+    /** Minutes between full trouble-code checks while monitoring. */
+    fun codeCheckMin(c: Context): Int = sp(c).getInt("codeCheckMin", 5).coerceIn(1, 120)
+    fun setCodeCheckMin(c: Context, v: Int) = sp(c).edit().putInt("codeCheckMin", v.coerceIn(1, 120)).apply()
+    /** Speak "everything looks okay" after every check, not just the first one of a drive. */
+    fun sayAllClear(c: Context) = sp(c).getBoolean("sayAllClear", false)
+    fun setSayAllClear(c: Context, v: Boolean) = sp(c).edit().putBoolean("sayAllClear", v).apply()
+
     fun num(c: Context, t: Threshold): Double = sp(c).getFloat(t.key, t.def.toFloat()).toDouble()
     fun setNum(c: Context, t: Threshold, v: Double) = sp(c).edit().putFloat(t.key, v.toFloat()).apply()
 }

@@ -133,35 +133,59 @@ class AlertEngine(private val ctx: Context) : TextToSpeech.OnInitListener {
         publish()
     }
 
-    /** Call after each read of stored (mode 03) and pending (mode 07) codes. */
+    /**
+     * Called after every scheduled engine check (stored, pending and permanent codes plus the
+     * check engine light). New codes are announced on their own; otherwise a short spoken
+     * report is given whenever anything needs attention.
+     */
     @Synchronized
-    fun onCodes(mil: Boolean?, stored: List<String>, pending: List<String>) {
+    fun onCodes(mil: Boolean?, stored: List<String>, pending: List<String>, permanent: List<String>) {
         val all = stored + pending
         val known = knownCodes
+        var spoke = false
+        val first = known == null
         if (known == null) {
             knownCodes = all.toMutableSet()
             for (c in all) active["dtc_$c"] = codeAlert(c, c in pending)
-            if (stored.isNotEmpty()) {
-                val n = stored.size
-                val first = stored.take(3).joinToString(". ") { "${Dtc.spoken(it)}, ${Dtc.describe(it)}" }
-                announce(Alert("codes_start", Level.WARN, "$n stored trouble code${if (n > 1) "s" else ""}",
-                    "Heads up. Your car has ${if (n == 1) "one stored trouble code" else "$n stored trouble codes"}. $first."))
-            }
         } else {
             for (c in all.filter { it !in known }) {
                 known.add(c)
                 val a = codeAlert(c, c in pending)
                 active[a.key] = a
-                announce(a)
+                announce(a); spoke = true
             }
             known.retainAll(all.toSet())
         }
         if (mil == true && milWas == false) {
-            announce(Alert("mil", Level.WARN, "Check engine light on", "The check engine light just came on."))
+            announce(Alert("mil", Level.WARN, "Check engine light on", "The check engine light just came on.")); spoke = true
         }
         milWas = mil
         active.keys.filter { it.startsWith("dtc_") && it.removePrefix("dtc_") !in all }.forEach { active.remove(it) }
+        if (!spoke) report(mil, stored, pending, permanent, first)
         publish()
+    }
+
+    private fun report(mil: Boolean?, stored: List<String>, pending: List<String>, permanent: List<String>, first: Boolean) {
+        if (stored.isEmpty() && pending.isEmpty() && mil != true) {
+            if (first || Prefs.sayAllClear(ctx)) {
+                val extra = if (permanent.isNotEmpty()) " There ${if (permanent.size == 1) "is one permanent code" else "are ${permanent.size} permanent codes"} left from an old fault. They clear by themselves after a few normal drives." else ""
+                say("Engine check complete. No trouble codes. Everything looks okay.$extra")
+            }
+            return
+        }
+        fun list(codes: List<String>) = codes.take(4).joinToString(". ") { "${Dtc.spoken(it)}, ${Dtc.describe(it)}" } +
+            if (codes.size > 4) ". And ${codes.size - 4} more" else ""
+        val sb = StringBuilder("Engine check. ")
+        if (mil == true) sb.append("The check engine light is on. ")
+        if (stored.isNotEmpty()) sb.append(if (stored.size == 1) "One stored trouble code: " else "${stored.size} stored trouble codes: ")
+            .append(list(stored)).append(". ")
+        if (pending.isNotEmpty()) sb.append(if (pending.size == 1) "One pending code, a problem the car is still confirming: " else "${pending.size} pending codes, problems the car is still confirming: ")
+            .append(list(pending)).append(". ")
+        if ((stored + pending).any { Dtc.isSerious(it) }) sb.append("Some of these can damage the engine. Avoid hard driving and get the car checked soon.")
+        else sb.append("Have it looked at when you can.")
+        val n = stored.size + pending.size
+        val title = if (n > 0) "Engine check: $n trouble code${if (n > 1) "s" else ""}" else "Engine check: check engine light on"
+        announce(Alert("engine_check", if (mil == true || stored.isNotEmpty()) Level.WARN else Level.INFO, title, sb.toString()))
     }
 
     @Synchronized

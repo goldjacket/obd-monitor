@@ -15,6 +15,8 @@ object VehicleState {
     @Volatile var mil: Boolean? = null
     @Volatile var stored: List<String> = emptyList()
     @Volatile var pending: List<String> = emptyList()
+    @Volatile var permanent: List<String> = emptyList()
+    @Volatile var lastCheck = 0L
     @Volatile var alerts: List<AlertEngine.Alert> = emptyList()
 
     @Volatile var clearRequested = false

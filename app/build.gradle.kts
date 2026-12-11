@@ -16,6 +16,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Shrink the APK (keeps it under the Google Drive upload limit)
+            isMinifyEnabled = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
         release { isMinifyEnabled = false }
     }
     compileOptions {

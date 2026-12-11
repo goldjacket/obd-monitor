@@ -31,7 +31,7 @@ class ObdCarAppService : CarAppService() {
 class ObdSession : Session() {
     override fun onCreateScreen(intent: Intent): Screen {
         if (!VehicleState.running && Prefs.adapter(carContext) != null) MonitorService.start(carContext, byCar = true)
-        return DashboardScreen(carContext)
+        return GaugeScreen(carContext)
     }
 }
 
@@ -87,8 +87,8 @@ class DashboardScreen(ctx: CarContext) : Screen(ctx) {
         }
 
         return ListTemplate.Builder()
-            .setTitle("OBD Monitor")
-            .setHeaderAction(Action.APP_ICON)
+            .setTitle("Details")
+            .setHeaderAction(Action.BACK)
             .setSingleList(list.build())
             .setActionStrip(ActionStrip.Builder().addAction(action).build())
             .build()

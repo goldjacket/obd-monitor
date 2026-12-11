@@ -162,6 +162,11 @@ class MonitorService : Service() {
             addMask(sup, base, bb)
         }
         supported = sup
+        // Hide readings this truck doesn't provide (and the duplicate air-fuel sensor style)
+        val hide = Sig.values().filter { it.pidInt != null && it.pidInt !in sup }.toMutableSet()
+        if (0x34 in sup) { hide += Sig.AF1V } ; if (0x38 in sup) { hide += Sig.AF2V }
+        transFails = 0; toyotaFuelFails = 0
+        VehicleState.hidden = hide
         val dp = Elm.clean(e.send("ATDPN", 3000) ?: "")
         isCan = dp.isEmpty() || dp.last() in "6789ABC"
         return true
@@ -224,6 +229,8 @@ class MonitorService : Service() {
             if (v != null) VehicleState.values[s] = v else VehicleState.values.remove(s)
             return
         }
+        if (s == Sig.TRANS_PAN) { toyotaTrans(e); return }
+        if (s == Sig.TRANS_CONV) return   // read together with TRANS_PAN
         val pid = s.pid ?: return
         val sup = supported
         var v: Double? = null
@@ -245,10 +252,39 @@ class MonitorService : Service() {
         if (!isCan || Vehicle.current != Vehicle.TUNDRA_2010_57 || toyotaFuelFails >= 3) return null
         return try {
             e.send("ATSH7C0", 2000) ?: return null
-            val h = Elm.clean(e.send("2129", 3000) ?: "")
+            val h = Elm.joinFrames(e.send("2129", 3000))
             val i = h.indexOf("6129")
             val a = if (i >= 0 && h.length >= i + 6) h.substring(i + 4, i + 6).toIntOrNull(16) else null
             if (a == null) { toyotaFuelFails++; null } else { toyotaFuelFails = 0; a / 2.0 * 3.78541 }
+        } finally {
+            e.send("ATSH7DF", 2000)
+            e.send("ATAR", 2000)
+        }
+    }
+
+    private var transFails = 0
+
+    /**
+     * Transmission fluid temperatures from the Toyota transmission computer (header 7E1, request 21 82).
+     * First value: oil pan sensor, second: torque converter outlet. Temp (°C) = raw × 0.007 − 40.
+     */
+    private fun toyotaTrans(e: ElmLink) {
+        if (!isCan || Vehicle.current != Vehicle.TUNDRA_2010_57 || transFails >= 3) {
+            VehicleState.values.remove(Sig.TRANS_PAN); VehicleState.values.remove(Sig.TRANS_CONV)
+            VehicleState.hidden = VehicleState.hidden + Sig.TRANS_PAN + Sig.TRANS_CONV
+            return
+        }
+        try {
+            e.send("ATSH7E1", 2000) ?: return
+            val h = Elm.joinFrames(e.send("2182", 4000))
+            val i = h.indexOf("6182")
+            val d = if (i >= 0) h.substring(i + 4) else ""
+            fun temp(k: Int): Double? = (if (d.length >= k * 4 + 4) d.substring(k * 4, k * 4 + 4).toIntOrNull(16) else null)
+                ?.let { it * 0.007 - 40 }?.takeIf { it in -40.0..200.0 }
+            val pan = temp(0)
+            val conv = temp(1)
+            if (pan == null) { transFails++; VehicleState.values.remove(Sig.TRANS_PAN) } else { transFails = 0; VehicleState.values[Sig.TRANS_PAN] = pan }
+            if (conv == null) VehicleState.values.remove(Sig.TRANS_CONV) else VehicleState.values[Sig.TRANS_CONV] = conv
         } finally {
             e.send("ATSH7DF", 2000)
             e.send("ATAR", 2000)

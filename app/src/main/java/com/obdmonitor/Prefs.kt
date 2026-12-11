@@ -12,6 +12,8 @@ enum class Threshold(val key: String, val label: String, val def: Double, val un
     FUEL_LOW("fuelLow", "Low fuel", 10.0, "%"),
     RPM_MAX("rpmMax", "High RPM", 6500.0, "rpm"),
     TRIM_MAX("trimMax", "Fuel trim limit (±)", 20.0, "%"),
+    TRANS_HIGH("transHigh", "Transmission temperature high", 120.0, "°C"),
+    CAT_HIGH("catHigh", "Catalytic converter too hot", 900.0, "°C"),
 }
 
 object Prefs {

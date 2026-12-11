@@ -46,6 +46,8 @@ class MainActivity : Activity() {
     private lateinit var alertsTv: TextView
     private lateinit var codesTv: TextView
     private val valueTvs = HashMap<Sig, TextView>()
+    private val rowViews = HashMap<Sig, LinearLayout>()
+    private val groupHeaders = HashMap<String, TextView>()
     private var tester: AlertEngine? = null
     private val listener: () -> Unit = { refresh() }
 
@@ -112,13 +114,20 @@ class MainActivity : Activity() {
         alertsTv = text("None").also { root.addView(it) }
 
         heading(root, "Live data")
-        for (s in Sig.values()) {
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            row.addView(text(s.label), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            val v = text("—", 18f, bold = true).apply { gravity = Gravity.END }
-            valueTvs[s] = v
-            row.addView(v)
-            root.addView(row)
+        root.addView(text("Readings your truck doesn't provide are hidden once it's connected.", 13f, color = Color.GRAY))
+        for ((group, sigs) in Sig.values().groupBy { it.group }) {
+            val gh = text(group, 15f, bold = true, color = accent).apply { setPadding(0, dp(12), 0, dp(2)) }
+            root.addView(gh)
+            groupHeaders[group] = gh
+            for (s in sigs) {
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                row.addView(text(s.label), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                val v = text("—", 18f, bold = true).apply { gravity = Gravity.END }
+                valueTvs[s] = v
+                rowViews[s] = row
+                row.addView(v)
+                root.addView(row)
+            }
         }
 
         heading(root, "Trouble codes")
@@ -278,6 +287,13 @@ class MainActivity : Activity() {
         statusTv.setTextColor(if (VehicleState.connected) Color.parseColor("#2E9E6A") else Color.GRAY)
         toggleBtn.text = if (VehicleState.running) "Stop monitoring" else "Start monitoring"
         for ((s, tv) in valueTvs) tv.text = Units.fmt(s, VehicleState.values[s], imp)
+        val hidden = VehicleState.hidden
+        for ((s, row) in rowViews) {
+            row.visibility = if (s in hidden && VehicleState.values[s] == null) android.view.View.GONE else android.view.View.VISIBLE
+        }
+        for ((g, h) in groupHeaders) {
+            h.visibility = if (rowViews.any { (s, r) -> s.group == g && r.visibility == android.view.View.VISIBLE }) android.view.View.VISIBLE else android.view.View.GONE
+        }
         VehicleState.fuelLitres?.let { l ->
             valueTvs[Sig.FUEL]?.append(if (imp) String.format(java.util.Locale.US, "  (%.1f gal)", l / 3.78541) else String.format(java.util.Locale.US, "  (%.0f L)", l))
         }

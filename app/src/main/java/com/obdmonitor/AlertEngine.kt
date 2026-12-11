@@ -126,6 +126,20 @@ class AlertEngine(private val ctx: Context) : TextToSpeech.OnInitListener {
                 cooldownMin = 30)
         }
 
+        val trans = listOfNotNull(v[Sig.TRANS_PAN], v[Sig.TRANS_CONV]).maxOrNull()
+        if (trans != null) {
+            val hi = t(Threshold.TRANS_HIGH)
+            check("trans_crit", trans >= hi + 15, trans < hi + 10, 10, Level.CRITICAL, "Transmission overheating",
+                { "Warning. Transmission fluid is at ${Units.temp(trans, imp)}. Pull over when it's safe and let it idle in park to cool down." },
+                repeatMin = 3)
+            check("trans_hot", trans >= hi && trans < hi + 15, trans < hi - 5 || trans >= hi + 15, 20, Level.WARN, "Transmission running hot",
+                { "Transmission fluid is hot, ${Units.temp(trans, imp)}. Ease off, especially if you're towing." }, cooldownMin = 10)
+        }
+        val cat = listOfNotNull(v[Sig.CAT1], v[Sig.CAT2]).maxOrNull()
+        if (cat != null) check("cat_hot", cat >= t(Threshold.CAT_HIGH), cat < t(Threshold.CAT_HIGH) - 50, 30, Level.WARN,
+            "Catalytic converter very hot", { "Catalytic converter is very hot, ${Units.temp(cat, imp)}. This is often caused by a misfire. Ease off." },
+            cooldownMin = 15)
+
         val iat = v[Sig.INTAKE]
         if (iat != null) check("iat_hot", iat >= 75, iat < 70, 60, Level.INFO, "Intake air very hot",
             { "Intake air temperature is very high, ${Units.temp(iat, imp)}." }, cooldownMin = 30)

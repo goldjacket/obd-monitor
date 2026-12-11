@@ -68,7 +68,7 @@ class DashboardScreen(ctx: CarContext) : Screen(ctx) {
                 list.addItem(Row.Builder().setTitle(mark + a.title).addText(a.speech).build())
             }
         }
-        list.addItem(row("Coolant ${f(Sig.COOLANT)}", "Oil ${f(Sig.OIL)}  ·  Intake ${f(Sig.INTAKE)}"))
+        list.addItem(row("Coolant ${f(Sig.COOLANT)}", "Trans ${f(Sig.TRANS_PAN)}  ·  Oil ${f(Sig.OIL)}  ·  Intake ${f(Sig.INTAKE)}"))
         list.addItem(row("Battery ${f(Sig.VOLTAGE)}", "Fuel ${f(Sig.FUEL)}"))
         list.addItem(row("${f(Sig.SPEED)}  ·  ${f(Sig.RPM)}", "Load ${f(Sig.LOAD)}  ·  Throttle ${f(Sig.THROTTLE)}"))
         list.addItem(row("Fuel trim B1 ${f(Sig.LTFT1)}", "B2 ${f(Sig.LTFT2)}"))

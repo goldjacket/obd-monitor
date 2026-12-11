@@ -171,6 +171,15 @@ object Elm {
 
     fun clean(r: String): String = r.replace(noise, "").replace(ws, "").uppercase()
 
+    /** Joins a multi-frame CAN reply ("012", "0: 61 82 ..", "1: ..") into one hex string. */
+    fun joinFrames(r: String?): String {
+        if (r == null) return ""
+        return r.uppercase().split(Regex("[\\r\\n]+"))
+            .map { it.replace(ws, "").replace(Regex("^[0-9A-F]:"), "") }
+            .filter { it.isNotEmpty() && !Regex("^[0-9A-F]{3}$").matches(it) && !it.contains("SEARCH") }
+            .joinToString("")
+    }
+
     /** Data bytes after "41 <pid>" in a mode 01 reply. */
     fun pidBytes(resp: String?, pid: String): IntArray? {
         if (resp == null) return null

@@ -18,6 +18,8 @@ object VehicleState {
     @Volatile var permanent: List<String> = emptyList()
     @Volatile var lastCheck = 0L
     @Volatile var fuelLitres: Double? = null
+    /** Readings this truck doesn't provide; hidden on screen. */
+    @Volatile var hidden: Set<Sig> = emptySet()
     @Volatile var weather: String? = null
     @Volatile var alerts: List<AlertEngine.Alert> = emptyList()
 

@@ -17,6 +17,8 @@ object VehicleState {
     @Volatile var pending: List<String> = emptyList()
     @Volatile var permanent: List<String> = emptyList()
     @Volatile var lastCheck = 0L
+    @Volatile var fuelLitres: Double? = null
+    @Volatile var weather: String? = null
     @Volatile var alerts: List<AlertEngine.Alert> = emptyList()
 
     @Volatile var clearRequested = false
@@ -34,7 +36,7 @@ object VehicleState {
 
     fun reset() {
         running = false; connected = false
-        values.clear(); alerts = emptyList(); mil = null
+        values.clear(); alerts = emptyList(); mil = null; fuelLitres = null
         status = "Not monitoring"
         notifyChanged()
     }

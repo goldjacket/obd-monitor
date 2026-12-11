@@ -108,7 +108,7 @@ class MonitorService : Service() {
                 if (e.connect(15_000) && initElm(e)) {
                     lostAt = 0L
                     if (lostAnnounced) { alerts.clear("lost"); alerts.say("O B D adapter reconnected."); lostAnnounced = false }
-                    if (!everConnected) alerts.say("Car monitoring is on.")
+                    if (!everConnected) { alerts.say("Car monitoring is on."); announceWeather() }
                     everConnected = true
                     VehicleState.connected = true
                     pollLoop(e)
@@ -121,6 +121,11 @@ class MonitorService : Service() {
                 if (stopping) break
                 val now = System.currentTimeMillis()
                 if (lostAt == 0L) lostAt = now
+                // Started automatically and the adapter has been gone for 10 minutes: the truck is off
+                if (Prefs.startedByCar(this) && now - lostAt > 10 * 60_000) {
+                    status("Truck seems to be off. Monitoring stopped.")
+                    stopSelf(); return
+                }
                 if (everConnected && !lostAnnounced && now - lostAt > 30_000) {
                     alerts.adapterLost(); lostAnnounced = true
                 }
@@ -221,9 +226,44 @@ class MonitorService : Service() {
         }
         val pid = s.pid ?: return
         val sup = supported
-        if (sup != null && s.pidInt !in sup) { VehicleState.values.remove(s); return }
-        val v = Elm.pidBytes(e.send("01$pid", 3000), pid)?.let { s.decode(it) }
+        var v: Double? = null
+        if (sup == null || s.pidInt in sup) v = Elm.pidBytes(e.send("01$pid", 3000), pid)?.let { s.decode(it) }
+        if (s == Sig.FUEL) {
+            // Many 2007-2014 Toyotas (incl. the 2010 Tundra) don't report fuel level on standard OBD.
+            // Ask the instrument cluster instead.
+            val litres = if (v == null) toyotaFuelLitres(e) else v * Prefs.tankLitres(this) / 100
+            VehicleState.fuelLitres = litres
+            if (v == null && litres != null) v = (litres / Prefs.tankLitres(this) * 100).coerceIn(0.0, 100.0)
+        }
         if (v != null) VehicleState.values[s] = v else VehicleState.values.remove(s)
+    }
+
+    private var toyotaFuelFails = 0
+
+    /** Fuel from the Toyota combination meter (header 7C0, request 21 29). Reply A/2 = US gallons. */
+    private fun toyotaFuelLitres(e: ElmLink): Double? {
+        if (!isCan || Vehicle.current != Vehicle.TUNDRA_2010_57 || toyotaFuelFails >= 3) return null
+        return try {
+            e.send("ATSH7C0", 2000) ?: return null
+            val h = Elm.clean(e.send("2129", 3000) ?: "")
+            val i = h.indexOf("6129")
+            val a = if (i >= 0 && h.length >= i + 6) h.substring(i + 4, i + 6).toIntOrNull(16) else null
+            if (a == null) { toyotaFuelFails++; null } else { toyotaFuelFails = 0; a / 2.0 * 3.78541 }
+        } finally {
+            e.send("ATSH7DF", 2000)
+            e.send("ATAR", 2000)
+        }
+    }
+
+    private fun announceWeather() {
+        if (!Prefs.weatherOn(this)) return
+        Thread({
+            val n = Weather.fetch(this) ?: return@Thread
+            val imp = Prefs.imperial(this)
+            VehicleState.weather = Weather.short(n, imp)
+            VehicleState.notifyChanged()
+            alerts.say(Weather.speech(n, imp))
+        }, "weather").start()
     }
 
     private fun readMil(e: ElmLink) {

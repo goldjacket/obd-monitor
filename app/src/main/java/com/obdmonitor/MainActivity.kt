@@ -37,6 +37,11 @@ class MainActivity : Activity() {
     private lateinit var toggleBtn: Button
     private lateinit var adapterTv: TextView
     private lateinit var vehicleTv: TextView
+    private lateinit var notifWarn: Button
+    private lateinit var logTv: TextView
+    private lateinit var autoTv: TextView
+    private lateinit var weatherTv: TextView
+    private var linkingAddr: String? = null
     private lateinit var carTv: TextView
     private lateinit var alertsTv: TextView
     private lateinit var codesTv: TextView
@@ -50,11 +55,18 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         Notifs.ensureChannels(this)
         Prefs.loadVehicle(this)
+        // Screen stays on while this screen is showing; normal again when you leave the app or press power
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         buildUi()
         askPermissions()
     }
 
-    override fun onResume() { super.onResume(); VehicleState.addListener(listener); refresh() }
+    override fun onResume() {
+        super.onResume()
+        VehicleState.addListener(listener)
+        Thread { Weather.refreshLocation(this) }.start()
+        refresh()
+    }
     override fun onPause() { VehicleState.removeListener(listener); super.onPause() }
     override fun onDestroy() { tester?.shutdown(); super.onDestroy() }
 
@@ -84,6 +96,10 @@ class MainActivity : Activity() {
         }
         root.addView(text("OBD Monitor", 28f, bold = true))
         statusTv = text("", 16f).also { root.addView(it) }
+        notifWarn = button("⚠ Notifications are off for this app. Tap to turn them on") {
+            try { startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)) } catch (_: Exception) {}
+        }.also { it.setTextColor(accent); root.addView(it) }
+        weatherTv = text("", 15f).also { root.addView(it) }
         toggleBtn = button("Start monitoring") {
             if (VehicleState.running) MonitorService.stop(this)
             else if (Prefs.adapter(this) == null) toast("Choose your OBD adapter first")
@@ -130,6 +146,26 @@ class MainActivity : Activity() {
         codeRow.addView(button("Clear codes") { confirmClear() })
         root.addView(codeRow)
 
+        heading(root, "Alarm log")
+        logTv = text("").also { root.addView(it) }
+        val logRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        logRow.addView(button("Full log") {
+            val tv = text(AlarmLog.asText(this), 14f).apply { setPadding(dp(20), dp(10), dp(20), dp(10)); setTextIsSelectable(true) }
+            AlertDialog.Builder(this).setTitle("Alarm log").setView(ScrollView(this).apply { addView(tv) })
+                .setPositiveButton("Close", null).show()
+        })
+        logRow.addView(button("Share") {
+            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_SUBJECT, "OBD Monitor alarm log")
+                .putExtra(Intent.EXTRA_TEXT, AlarmLog.asText(this)), "Share alarm log"))
+        })
+        logRow.addView(button("Clear") {
+            AlertDialog.Builder(this).setTitle("Clear the alarm log?").setMessage("This deletes every logged alarm.")
+                .setPositiveButton("Clear") { _, _ -> AlarmLog.clear(this); refresh() }
+                .setNegativeButton("Cancel", null).show()
+        })
+        root.addView(logRow)
+
         heading(root, "Setup")
         root.addView(text("Your vehicle", 17f, bold = true))
         vehicleTv = text("").also { root.addView(it) }
@@ -140,6 +176,16 @@ class MainActivity : Activity() {
                 .setItems(ids.map { Vehicle.name(it) }.toTypedArray()) { _, i -> Prefs.setVehicle(this, ids[i]); refresh() }
                 .setNegativeButton("Cancel", null).show()
         })
+        val tankRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        tankRow.addView(text("Fuel tank size (litres)"), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        tankRow.addView(EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setText(Prefs.tankLitres(this@MainActivity).toInt().toString())
+            minWidth = dp(90); gravity = Gravity.END
+            doAfterTextChanged { e -> e?.toString()?.toDoubleOrNull()?.takeIf { it > 10 }?.let { Prefs.setTankLitres(this@MainActivity, it) } }
+        })
+        root.addView(tankRow)
+        root.addView(text("Standard 2010 Tundra tank is 100 L (26.4 gal). Some long-bed trucks have the 144 L (38 gal) tank.", 13f, color = Color.GRAY))
         root.addView(android.view.View(this), LinearLayout.LayoutParams(1, dp(14)))
         root.addView(text("Step 1 — Your OBD adapter (required)", 17f, bold = true))
         root.addView(text("The small plug you put in the diagnostic port under your dashboard. " +
@@ -154,6 +200,40 @@ class MainActivity : Activity() {
             "If you're not sure, leave it on \"Any car stereo\".", 14f, color = Color.GRAY))
         carTv = text("").also { root.addView(it) }
         root.addView(button("Choose car stereo") { pickCar() })
+        root.addView(text("Start automatically", 17f, bold = true).apply { setPadding(0, dp(18), 0, dp(4)) })
+        autoTv = text("", 14f).also { root.addView(it) }
+        root.addView(button("Turn on auto-start for my OBD adapter") {
+            val a = Prefs.adapter(this)
+            if (a == null) toast("Choose your OBD adapter first (Step 1)")
+            else { linkingAddr = a; AutoStart.link(this, a, Prefs.adapterType(this) == "ble") }
+        })
+        root.addView(Switch(this).apply {
+            text = "Open this screen when the truck starts"
+            isChecked = Prefs.openOnDetect(this@MainActivity)
+            setOnCheckedChangeListener { _, on -> Prefs.setOpenOnDetect(this@MainActivity, on) }
+            setPadding(0, dp(6), 0, dp(6))
+        })
+        root.addView(Switch(this).apply {
+            text = "Say the outdoor temperature and forecast when the truck starts"
+            isChecked = Prefs.weatherOn(this@MainActivity)
+            setOnCheckedChangeListener { _, on -> Prefs.setWeatherOn(this@MainActivity, on) }
+            setPadding(0, dp(6), 0, dp(6))
+        })
+        root.addView(button("Hear the outdoor temperature now") {
+            if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) { askPermissions(); return@button }
+            toast("Checking the forecast…")
+            Thread {
+                val n = Weather.fetch(this)
+                runOnUiThread {
+                    if (n == null) toast("Couldn't get the weather. Check location is on and you have internet.")
+                    else {
+                        val imp = Prefs.imperial(this)
+                        VehicleState.weather = Weather.short(n, imp); refresh()
+                        (tester ?: AlertEngine(this).also { tester = it }).say(Weather.speech(n, imp))
+                    }
+                }
+            }.start()
+        })
         root.addView(Switch(this).apply {
             text = "Start automatically when the car / Android Auto connects"
             isChecked = Prefs.autoStart(this@MainActivity)
@@ -167,7 +247,7 @@ class MainActivity : Activity() {
             setPadding(0, dp(10), 0, dp(10))
         })
         root.addView(button("Let it run in the background (battery setting)") { askBatteryExemption() })
-        root.addView(button("Test voice warning") {
+        root.addView(button("Test voice warning and notification") {
             val t = tester ?: AlertEngine(this).also { tester = it }
             t.test()
         })
@@ -198,6 +278,9 @@ class MainActivity : Activity() {
         statusTv.setTextColor(if (VehicleState.connected) Color.parseColor("#2E9E6A") else Color.GRAY)
         toggleBtn.text = if (VehicleState.running) "Stop monitoring" else "Start monitoring"
         for ((s, tv) in valueTvs) tv.text = Units.fmt(s, VehicleState.values[s], imp)
+        VehicleState.fuelLitres?.let { l ->
+            valueTvs[Sig.FUEL]?.append(if (imp) String.format(java.util.Locale.US, "  (%.1f gal)", l / 3.78541) else String.format(java.util.Locale.US, "  (%.0f L)", l))
+        }
 
         val al = VehicleState.alerts
         alertsTv.text = if (al.isEmpty()) (if (VehicleState.connected) "All clear" else "None") else
@@ -217,6 +300,19 @@ class MainActivity : Activity() {
         } + if (VehicleState.message.isNotEmpty()) "\n${VehicleState.message}" else ""
 
         vehicleTv.text = Vehicle.name()
+        notifWarn.visibility = if (androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled()) android.view.View.GONE else android.view.View.VISIBLE
+        weatherTv.text = VehicleState.weather ?: ""
+        weatherTv.visibility = if (VehicleState.weather == null) android.view.View.GONE else android.view.View.VISIBLE
+        val recent = AlarmLog.read(this, 5)
+        logTv.text = if (recent.isEmpty()) "No alarms yet. Every alarm is saved here with the time and readings."
+            else recent.joinToString("\n") { "${AlarmLog.when_(it.time)}  ${it.title}" }
+        val ad = Prefs.adapter(this)
+        autoTv.text = when {
+            ad == null -> "Choose your OBD adapter first."
+            AutoStart.isLinked(this, ad) -> "On: the app starts by itself when the truck is turned on and the adapter powers up." +
+                (if (Prefs.adapterType(this) == "classic") " Classic adapters are only detected once something connects to them, so the car-stereo option below is the main trigger." else "")
+            else -> "Off. Tap below and approve so the app starts when the truck starts."
+        }
         adapterTv.text = Prefs.adapterName(this)?.let {
             "Chosen: $it (" + (if (Prefs.adapterType(this) == "classic") "classic Bluetooth" else "Bluetooth LE") + ")"
         } ?: "Not chosen yet"
@@ -283,6 +379,8 @@ class MainActivity : Activity() {
             .setAdapter(list) { _, i ->
                 val f = items[i]
                 Prefs.setAdapter(this, f.addr, f.name, f.type)
+                linkingAddr = f.addr
+                AutoStart.link(this, f.addr, f.type == "ble")
                 if (Prefs.car(this) == f.addr) Prefs.setCar(this, null, null)
                 refresh()
                 toast("OBD adapter saved: ${f.name}")
@@ -337,7 +435,8 @@ class MainActivity : Activity() {
     // ---------------- permissions ----------------
 
     private fun neededPermissions(): Array<String> {
-        val p = mutableListOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
+        val p = mutableListOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT,
+            Manifest.permission.ACCESS_COARSE_LOCATION)
         if (Build.VERSION.SDK_INT >= 33) p.add(Manifest.permission.POST_NOTIFICATIONS)
         return p.toTypedArray()
     }
@@ -348,6 +447,16 @@ class MainActivity : Activity() {
     private fun askPermissions() {
         val missing = neededPermissions().filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
         if (missing.isNotEmpty()) requestPermissions(missing.toTypedArray(), 7)
+    }
+
+    @Deprecated("Activity result for the auto-start approval dialog")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == AutoStart.REQUEST && resultCode == RESULT_OK) {
+            linkingAddr?.let { AutoStart.observe(this, it) }
+            toast("Auto-start is on")
+            refresh()
+        }
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {

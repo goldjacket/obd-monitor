@@ -206,7 +206,10 @@ class AlertEngine(private val ctx: Context) : TextToSpeech.OnInitListener {
     @Synchronized
     fun clear(key: String) { active.remove(key); publish() }
 
-    fun test() = say("O B D Monitor test. This is how a warning will sound, for example: coolant temperature is high.")
+    fun test() {
+        say("O B D Monitor test. This is how a warning will sound, for example: coolant temperature is high.")
+        notify(Alert("test", Level.INFO, "Test alert", "This is how OBD Monitor alerts show up on your phone."))
+    }
 
     // ---------------- internals ----------------
 
@@ -248,6 +251,7 @@ class AlertEngine(private val ctx: Context) : TextToSpeech.OnInitListener {
         lastSpoken[a.key] = System.currentTimeMillis()
         say(a.speech)
         notify(a)
+        AlarmLog.add(ctx, a)
     }
 
     @SuppressLint("MissingPermission")
@@ -267,6 +271,8 @@ class AlertEngine(private val ctx: Context) : TextToSpeech.OnInitListener {
             .setCategory(NotificationCompat.CATEGORY_ERROR)
             .setContentIntent(Notifs.openApp(ctx))
             .setAutoCancel(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setWhen(System.currentTimeMillis()).setShowWhen(true)
             .extend(car)
             .build()
         try { NotificationManagerCompat.from(ctx).notify(a.key.hashCode(), n) } catch (_: SecurityException) {}
